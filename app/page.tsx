@@ -1,24 +1,28 @@
 "use client";
-import { useState, useEffect } from "react";
-import { LineChart, Line, XAxis, YAxis, Tooltip } from "recharts";
+
+import { useState } from "react";
+import {
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  Tooltip,
+} from "recharts";
 
 export default function Home() {
   const [amount, setAmount] = useState("");
-  const [result, setResult] = useState(null);
   const [risk, setRisk] = useState("medium");
-  const [history, setHistory] = useState([]);
+  const [result, setResult] = useState("");
 
-  // Load saved history
-  useEffect(() => {
-    const saved = localStorage.getItem("history");
-    if (saved) {
-      setHistory(JSON.parse(saved));
-    }
-  }, []);
+  const [history, setHistory] = useState<{
+    amount: number;
+    risk: string;
+    date: string;
+  }[]>([]);
 
-  // Chart data (correct order + cumulative)
+  // 📊 Chart data (cumulative)
   let total = 0;
-  const chartData = [...history].reverse().map((item, index) => {
+  const chartData = [...history].map((item, index) => {
     total += Number(item.amount);
     return {
       name: `#${index + 1}`,
@@ -26,30 +30,49 @@ export default function Home() {
     };
   });
 
-  const getAIAdvice = async () => {
-    const res = await fetch("/api/ai", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ amount, risk }),
-    });
+  // 🧠 Main logic
+  const getAIAdvice = () => {
+    const amt = Number(amount);
 
-    const data = await res.json();
+    let meezanPercent;
+    let ibkrPercent;
 
-    const newHistory = [
+    if (risk === "low") {
+      meezanPercent = 0.7;
+      ibkrPercent = 0.3;
+    } else if (risk === "high") {
+      meezanPercent = 0.3;
+      ibkrPercent = 0.7;
+    } else {
+      meezanPercent = 0.45;
+      ibkrPercent = 0.55;
+    }
+
+    const meezan = amt * meezanPercent;
+    const ibkr = amt * ibkrPercent;
+
+    const assets = ["VOO", "QQQ", "Apple", "Microsoft"];
+    const asset = assets[Math.floor(Math.random() * assets.length)];
+
+    setResult(`
+💼 Investment Plan (${risk})
+
+💰 Total: ${amt} PKR
+
+🟢 Meezan: ${meezan.toFixed(0)} PKR
+🔵 IBKR: ${ibkr.toFixed(0)} PKR
+
+📈 Buy: ${asset}
+    `);
+
+    setHistory([
+      ...history,
       {
-        amount,
+        amount: amt,
         risk,
-        result: data.result,
         date: new Date().toLocaleDateString(),
       },
-      ...history,
-    ];
-
-    setResult(data.result);
-    setHistory(newHistory);
-    localStorage.setItem("history", JSON.stringify(newHistory));
+    ]);
   };
 
   return (
@@ -69,27 +92,20 @@ export default function Home() {
           background: "#0f172a",
           borderRadius: 20,
           padding: 20,
-          boxShadow: "0 0 40px rgba(0,0,0,0.5)",
         }}
       >
-        <h2 style={{ marginBottom: 5 }}>AutoInvest PK</h2>
-        <p style={{ fontSize: 12, opacity: 0.6, marginBottom: 20 }}>
-          Smart Investing Engine
-        </p>
+        <h2>AutoInvest PK</h2>
 
         <input
           type="number"
-          placeholder="Enter amount (PKR)"
+          placeholder="Enter amount"
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
           style={{
             width: "100%",
-            padding: 12,
-            borderRadius: 10,
-            border: "none",
-            marginBottom: 10,
-            background: "#1e293b",
-            color: "white",
+            padding: 10,
+            marginTop: 10,
+            borderRadius: 8,
           }}
         />
 
@@ -98,12 +114,9 @@ export default function Home() {
           onChange={(e) => setRisk(e.target.value)}
           style={{
             width: "100%",
-            padding: 12,
-            borderRadius: 10,
-            marginBottom: 15,
-            background: "#1e293b",
-            color: "white",
-            border: "none",
+            padding: 10,
+            marginTop: 10,
+            borderRadius: 8,
           }}
         >
           <option value="low">Low Risk</option>
@@ -115,63 +128,45 @@ export default function Home() {
           onClick={getAIAdvice}
           style={{
             width: "100%",
-            padding: 14,
+            padding: 12,
+            marginTop: 10,
             borderRadius: 10,
-            border: "none",
-            background: "linear-gradient(90deg,#3b82f6,#06b6d4)",
+            background: "#3b82f6",
             color: "white",
-            fontWeight: "bold",
-            cursor: "pointer",
           }}
         >
           Generate Plan
         </button>
 
         {result && (
-          <div
-            style={{
-              marginTop: 20,
-              padding: 15,
-              background: "#1e293b",
-              borderRadius: 12,
-            }}
-          >
-            <pre style={{ whiteSpace: "pre-wrap", fontSize: 12 }}>
-              {result}
-            </pre>
-          </div>
+          <pre style={{ marginTop: 15, fontSize: 12 }}>
+            {result}
+          </pre>
         )}
 
-        <div style={{ marginTop: 20, fontSize: 14 }}>
-          Total Invested:{" "}
+        <div style={{ marginTop: 20 }}>
           <strong>
-            {history.reduce((sum, item) => sum + Number(item.amount), 0)} PKR
+            Total Invested:{" "}
+            {history.reduce((sum, item) => sum + item.amount, 0)} PKR
           </strong>
-        </div>
-
-        <div style={{ marginTop: 15 }}>
-          <LineChart width={300} height={180} data={chartData}>
-            <XAxis dataKey="name" stroke="#94a3b8" />
-            <YAxis stroke="#94a3b8" />
-            <Tooltip />
-            <Line type="monotone" dataKey="total" stroke="#38bdf8" />
-          </LineChart>
         </div>
 
         {history.length > 0 && (
           <div style={{ marginTop: 20 }}>
-            <h4 style={{ fontSize: 14 }}>History</h4>
+            <LineChart width={300} height={200} data={chartData}>
+              <XAxis dataKey="name" />
+              <YAxis />
+              <Tooltip />
+              <Line type="monotone" dataKey="total" />
+            </LineChart>
+          </div>
+        )}
+
+        {history.length > 0 && (
+          <div style={{ marginTop: 20 }}>
+            <h4>History</h4>
             {history.map((item, index) => (
-              <div
-                key={index}
-                style={{
-                  fontSize: 12,
-                  marginTop: 6,
-                  padding: 8,
-                  background: "#020617",
-                  borderRadius: 8,
-                }}
-              >
+              <div key={index}>
                 {item.date} — {item.amount} PKR — {item.risk}
               </div>
             ))}
